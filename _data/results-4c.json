@@ -1,7 +1,7 @@
 {
   "_help": "試合情報ページの星取表。リーグ公式（football7society.jp）の試合結果。h=ホーム、a=アウェイ、hs/as=得点、hso/aso=シュートアウト、ff=不戦（勝ったほうに5-0）。order は表の並び（順位順）",
-  "asOf": "2026年10月24日（第9節）",
-  "order": ["FC TRIDENT TOKYO", "PHLCO SC", "South Tokyo FC", "Luana All Stars", "宮前スカーヴァティー", "WELL-BE SOCIETY", "CURIOCITY", "FC.OXALA", "FC.全力de蹴球", "FC金沢", "Bachelors", "CK UNITED"],
+  "asOf": "2026年11月28日（第10節）",
+  "order": ["FC TRIDENT TOKYO", "PHLCO SC", "South Tokyo FC", "Luana All Stars", "CURIOCITY", "FC.全力de蹴球", "宮前スカーヴァティー", "WELL-BE SOCIETY", "FC.OXALA", "FC金沢", "Bachelors", "CK UNITED"],
   "logos": {
     "FC TRIDENT TOKYO": "emblem.webp", "PHLCO SC": "teams/phlco.png", "South Tokyo FC": "teams/south-tokyo.png", "Luana All Stars": "teams/luana.png",
     "宮前スカーヴァティー": "teams/miyamae.png", "WELL-BE SOCIETY": "teams/well-be.png", "CURIOCITY": "teams/curiocity.png", "FC.OXALA": "teams/oxala.png",
@@ -61,6 +61,12 @@
     { "d": "2026-10-24", "h": "FC.全力de蹴球", "a": "宮前スカーヴァティー", "hs": 2, "as": 3 },
     { "d": "2026-10-24", "h": "Luana All Stars", "a": "FC金沢", "hs": 5, "as": 1 },
     { "d": "2026-10-24", "h": "South Tokyo FC", "a": "FC TRIDENT TOKYO", "hs": 0, "as": 1 },
-    { "d": "2026-10-24", "h": "WELL-BE SOCIETY", "a": "FC.OXALA", "hs": 2, "as": 2, "hso": 0, "aso": 1 }
+    { "d": "2026-10-24", "h": "WELL-BE SOCIETY", "a": "FC.OXALA", "hs": 2, "as": 2, "hso": 0, "aso": 1 },
+    { "d": "2026-11-28", "h": "FC.全力de蹴球", "a": "FC.OXALA", "hs": 2, "as": 1 },
+    { "d": "2026-11-28", "h": "Bachelors", "a": "FC TRIDENT TOKYO", "hs": 0, "as": 8 },
+    { "d": "2026-11-28", "h": "WELL-BE SOCIETY", "a": "CURIOCITY", "hs": 2, "as": 4 },
+    { "d": "2026-11-28", "h": "Luana All Stars", "a": "South Tokyo FC", "hs": 1, "as": 6 },
+    { "d": "2026-11-28", "h": "宮前スカーヴァティー", "a": "FC金沢", "hs": 3, "as": 5 },
+    { "d": "2026-11-28", "h": "PHLCO SC", "a": "CK UNITED", "hs": 5, "as": 0 }
   ]
 }

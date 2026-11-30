@@ -2,19 +2,19 @@
   "_help": "トップのカルーセル。上から順に表示。image は写真のパス、kicker は黄色い小さい文字、title は見出し、text は補足、link は押したときのページ、cta はボタンの文字",
   "slides": [
     {
-      "image": "gallery/2026-10-10/20261010_kanto_div4c_sec5_0276.jpg",
-      "kicker": "NEXT MATCH ・ 第10節",
-      "title": "11/28（土）vs Bachelors",
-      "text": "15:40 KICK OFF ・ スリースターフィールド鶴ヶ島",
-      "link": "match.html",
-      "cta": "試合情報を見る"
+      "image": "gallery/2026-11-28/20261128_sec10_41.jpg",
+      "kicker": "LAST RESULT ・ 第10節",
+      "title": "8-0で開幕10連勝、3部昇格決定",
+      "text": "vs Bachelors ・ 2026.11.28",
+      "link": "gallery-2026-11-28.html",
+      "cta": "アルバムを見る"
     },
     {
-      "image": "gallery/2026-10-24/20261024_kanto_div4c_sec9_0265.jpg",
-      "kicker": "LAST RESULT ・ 第9節",
-      "title": "首位決戦を1-0で制し、開幕9連勝",
-      "text": "vs South Tokyo FC ・ 2026.10.24",
-      "link": "gallery-2026-10-24.html",
+      "image": "gallery/2026-10-10/20261010_kanto_div4c_sec5_0276.jpg",
+      "kicker": "NEXT MATCH ・ 第11節（最終節）",
+      "title": "12/19（土）vs PHLCO SC",
+      "text": "15:40 KICK OFF ・ スリースターフィールド鶴ヶ島",
+      "link": "match.html",
       "cta": "アルバムを見る"
     },
     {
