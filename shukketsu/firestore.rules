@@ -1,0 +1,208 @@
+rules_version = '2';
+// 出欠アプリ (shukketsu) の Firestore ルール。
+// Firebase コンソールの「Firestore Database → ルール」にこのファイルの中身を貼り付けて「公開」する。
+// 無料プランなので、守りはこのルールだけ。ここに書いていないものはすべて禁止。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function uidPath() { return /databases/$(database)/documents/uids/$(request.auth.uid); }
+    function memberPath(id) { return /databases/$(database)/documents/members/$(id); }
+    function resetPath(id) { return /databases/$(database)/documents/resets/$(id); }
+
+    function myMemberId() { return get(uidPath()).data.memberId; }
+    // Signed in, has a uids doc, and that member still points at this uid.
+    // Deleted members and old accounts replaced by a password reset lose access here.
+    function isMember() {
+      return signedIn() && exists(uidPath())
+        && get(memberPath(myMemberId())).data.uid == request.auth.uid;
+    }
+    // Admin rights belong to the member (admins/{memberId}), not to a login, so they move to
+    // the new login after a password reset, and vanish for the old login / a deleted member.
+    function isAdmin() {
+      return isMember() && exists(/databases/$(database)/documents/admins/$(myMemberId()));
+    }
+    function isSelfOrAdmin(memberId) {
+      return isAdmin() || (isMember() && memberId == myMemberId());
+    }
+    function onlyKeys(keys) {
+      return request.resource.data.keys().hasOnly(keys) && request.resource.data.keys().hasAll(keys);
+    }
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    function divisionKeys() { return ['sosaichi', 'soccer', 'student']; }
+
+    // ---------- admins/{memberId} : set in the console only (no client writes) ----------
+    match /admins/{memberId} {
+      allow get: if isMember() && myMemberId() == memberId;
+    }
+
+    // ---------- uids/{uid} {memberId} ----------
+    // Created in the registration batch (memberId == own uid, new member) or the
+    // reset-claim batch (claimed the reset), by that uid itself, only when the member
+    // (after the batch) points at this uid.
+    match /uids/{uid} {
+      allow get: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow list, delete: if isAdmin();
+      allow create: if signedIn() && request.auth.uid == uid
+        && onlyKeys(['memberId'])
+        && request.resource.data.memberId is string
+        && getAfter(memberPath(request.resource.data.memberId)).data.uid == request.auth.uid
+        && ((request.resource.data.memberId == request.auth.uid
+             && !exists(memberPath(request.resource.data.memberId)))
+          || claimedInThisBatch(request.resource.data.memberId));
+    }
+
+    // ---------- nicknames/{key} {memberId, email, nickname} ----------
+    // key = nickname.lower(); the client stores nickname as NFKC + trim, so key == nicknameKey().
+    match /nicknames/{key} {
+      allow get: if true;
+      allow list, delete: if isAdmin();
+      // registration batch
+      allow create: if signedIn()
+        && !key.matches('__.*__')
+        && onlyKeys(['memberId', 'email', 'nickname'])
+        && request.resource.data.memberId == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.nickname is string
+        && key == request.resource.data.nickname.lower()
+        && !exists(uidPath())
+        && getAfter(uidPath()).data.memberId == request.resource.data.memberId
+        && !exists(memberPath(request.resource.data.memberId))
+        && getAfter(memberPath(request.resource.data.memberId)).data.uid == request.auth.uid
+        && getAfter(memberPath(request.resource.data.memberId)).data.nickname == request.resource.data.nickname;
+      // reset-claim batch: only email, by the new account that just claimed this member
+      allow update: if isAdmin() || (signedIn()
+        && changedOnly(['email'])
+        && request.resource.data.email == request.auth.token.email
+        && claimedInThisBatch(resource.data.memberId)
+        && getAfter(memberPath(resource.data.memberId)).data.uid == request.auth.uid);
+    }
+
+    // ---------- members/{memberId} ----------
+    match /members/{memberId} {
+      allow read: if isMember() || isAdmin();
+      allow delete: if isAdmin();
+      // registration batch (with nicknames/{key} and uids/{auth.uid})
+      allow create: if isAdmin() || (signedIn()
+        && memberId == request.auth.uid
+        && onlyKeys(['nickname', 'divisions', 'divisionsSince', 'numbers', 'uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() > 0
+        && request.resource.data.nickname.size() <= 20
+        && request.resource.data.divisions is list
+        && request.resource.data.divisions.size() > 0
+        && request.resource.data.divisions.hasOnly(divisionKeys())
+        && request.resource.data.divisionsSince is map
+        && request.resource.data.divisionsSince.keys().hasOnly(divisionKeys())
+        && request.resource.data.numbers is map
+        && request.resource.data.numbers.keys().hasOnly(divisionKeys())
+        && request.resource.data.createdAt == request.time
+        && !exists(uidPath())
+        && getAfter(uidPath()).data.memberId == memberId
+        && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickname.lower())).data.memberId == memberId);
+      // admin: anything. new account after a valid reset claim: only uid -> itself.
+      allow update: if isAdmin() || (signedIn()
+        && changedOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && claimedInThisBatch(memberId));
+    }
+
+    // ---------- resets/{memberId} {code, expiresAt, claimedBy} ----------
+    match /resets/{memberId} {
+      allow read, create, delete: if isAdmin();
+      // claim: the new account writes {claimedBy: itsUid, enteredCode: typedCode} in one batch with
+      // members uid, nicknames email and uids create. `code` itself must not change, and
+      // enteredCode must be present and equal to it (update() merges, so an omitted field
+      // would otherwise keep the stored value).
+      allow update: if isAdmin() || (signedIn()
+        && changedOnly(['claimedBy', 'enteredCode'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasAll(['claimedBy', 'enteredCode'])
+        && resource.data.claimedBy == null
+        && request.resource.data.claimedBy == request.auth.uid
+        && request.resource.data.enteredCode == resource.data.code
+        && request.time < resource.data.expiresAt
+        && !exists(uidPath())
+        && getAfter(uidPath()).data.memberId == memberId
+        && getAfter(memberPath(memberId)).data.uid == request.auth.uid
+        && nicknameEmailMoved(get(memberPath(memberId)).data.nickname.lower(), memberId));
+    }
+    // The reset of this member goes from unclaimed to claimed-by-me in THIS batch,
+    // so claimant rights do not persist after the claim.
+    function claimedInThisBatch(memberId) {
+      return get(resetPath(memberId)).data.claimedBy == null
+        && getAfter(resetPath(memberId)).data.claimedBy == request.auth.uid;
+    }
+    // The member's nickname doc (key = nickname.lower()) gets a new email in the same batch.
+    function nicknameEmailMoved(key, memberId) {
+      return getAfter(/databases/$(database)/documents/nicknames/$(key)).data.memberId == memberId
+        && getAfter(/databases/$(database)/documents/nicknames/$(key)).data.email
+           != get(/databases/$(database)/documents/nicknames/$(key)).data.email;
+    }
+
+    // ---------- events ----------
+    match /events/{eventId} {
+      allow read: if isMember() || isAdmin();
+      allow write: if isAdmin();
+
+      match /answers/{memberId} {
+        allow write: if isAdmin();
+        allow create, update: if isMember()
+          && memberId == myMemberId()
+          && onlyKeys(['memberId', 'status', 'updatedAt', 'updatedBy'])
+          && request.resource.data.memberId == memberId
+          && request.resource.data.status in ['join', 'absent', 'undecided', 'dayof']
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.updatedBy == memberId
+          && request.time < get(/databases/$(database)/documents/events/$(eventId)).data.answerUntil
+          && get(/databases/$(database)/documents/events/$(eventId)).data.division
+             in get(memberPath(memberId)).data.divisions;
+      }
+    }
+    // answers: every member can read (also as a collection-group query)
+    match /{path=**}/answers/{answerId} {
+      allow read: if isMember() || isAdmin();
+    }
+
+    // ---------- stats (self + admin read, admin write) ----------
+    match /stats/{memberId} {
+      allow read: if isSelfOrAdmin(memberId);
+      allow write: if isAdmin();
+      match /games/{eventId} {
+        allow read: if isSelfOrAdmin(memberId);
+        allow write: if isAdmin();
+      }
+      match /legacy/{year} {
+        allow read: if isSelfOrAdmin(memberId);
+        allow write: if isAdmin();
+      }
+    }
+    match /{path=**}/games/{gameId} {
+      allow read: if isAdmin() || (isMember() && resource.data.memberId == myMemberId());
+    }
+    match /{path=**}/legacy/{year} {
+      allow read: if isAdmin() || (isMember() && resource.data.memberId == myMemberId());
+    }
+
+    // ---------- fees (admin) / charges (self + admin read, admin write) ----------
+    match /fees/{month} {
+      allow read, write: if isAdmin();
+      match /charges/{memberId} {
+        allow read: if isSelfOrAdmin(memberId);
+        allow write: if isAdmin();
+      }
+    }
+    match /{path=**}/charges/{chargeId} {
+      allow read: if isAdmin() || (isMember() && resource.data.memberId == myMemberId());
+    }
+
+    // ---------- photoFixes (self + admin read, admin write) ----------
+    match /photoFixes/{memberId} {
+      allow read: if isSelfOrAdmin(memberId);
+      allow write: if isAdmin();
+    }
+  }
+}

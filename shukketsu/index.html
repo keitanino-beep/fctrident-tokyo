@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0d0b0c">
+<title>出欠 | FC TRIDENT TOKYO</title>
+<link rel="icon" href="../emblem.webp">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+JP:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>
+  // If the app scripts cannot load (bad signal, CDN down), say so instead of a blank page.
+  function shukketsuFail() {
+    if (window.__shukketsuStarted) return;
+    var el = document.getElementById('app');
+    if (el) el.innerHTML = '<div class="card msg"><p>読みこめませんでした。電波のよいところで、もう一度ひらいてください。</p><button type="button" class="btn" onclick="location.reload()">もう一度</button></div>';
+  }
+  window.addEventListener('error', shukketsuFail);
+  window.addEventListener('unhandledrejection', shukketsuFail);
+</script>
+<script type="module" src="js/app.js" onerror="shukketsuFail()"></script>
+</head>
+<body>
+<div id="app"><p class="loading">読みこみ中…</p></div>
+<noscript><p class="card msg">JavaScript をオンにしてください。</p></noscript>
+</body>
+</html>
