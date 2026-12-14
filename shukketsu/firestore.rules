@@ -158,8 +158,8 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time
           && request.resource.data.updatedBy == memberId
           && request.time < get(/databases/$(database)/documents/events/$(eventId)).data.answerUntil
-          && get(/databases/$(database)/documents/events/$(eventId)).data.division
-             in get(memberPath(memberId)).data.divisions;
+          && get(/databases/$(database)/documents/events/$(eventId)).data.divisions
+             .hasAny(get(memberPath(memberId)).data.divisions);
       }
     }
     // answers: every member can read (also as a collection-group query)

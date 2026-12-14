@@ -122,6 +122,14 @@ legend { font-weight: 700; font-size: 15px; padding: 0 4px; }
 .event h3 { font-size: 16px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .event .etype { font-weight: 900; }
 .event .info { color: var(--muted); font-size: 14px; }
+.event .note { font-size: 14px; margin-top: 2px; }
+/* joint event (several divisions): the left bar shows all three colors */
+.event.div-multi {
+  border-left-color: transparent; background-origin: border-box;
+  background-image: linear-gradient(var(--red), var(--yellow), var(--green)); background-size: 4px 100%; background-repeat: no-repeat;
+}
+.ev-divs { grid-template-columns: repeat(3, 1fr); }
+.ev-divs legend small { font-weight: 400; }
 .today { background: var(--paper); color: var(--ink); border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 900; }
 .you { margin-top: 6px; font-size: 14px; }
 .answer { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; }
@@ -185,7 +193,7 @@ details.past .event { opacity: .85; }
 .admin-events > .btn { margin-bottom: 6px; }
 .ev-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ev-acts .btn-sm { padding: 7px 10px; font-size: 14px; }
-.event.opened { background: rgba(255, 255, 255, .03); }
+.event.opened { background-color: rgba(255, 255, 255, .03); }
 .confirm { margin-top: 8px; padding: 10px; border: 1px solid var(--red); border-radius: 8px; display: grid; gap: 8px; }
 .ev-detail { margin-top: 10px; display: grid; gap: 8px; }
 .ev-detail h4 { margin: 6px 0 0; font-size: 15px; }
