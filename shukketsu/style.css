@@ -256,6 +256,8 @@ details.past .event { opacity: .85; }
 
 /* admin: remind / attendance */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--paper); color: var(--ink); padding: 10px 18px; border-radius: 999px; font-weight: 700; z-index: 50; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.remind-pick { display: grid; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.remind-pick select { padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink); color: var(--paper); font-size: 16px; }
 .remind-text { width: 100%; min-height: 12em; margin: 8px 0; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink); color: var(--paper); font: inherit; font-size: 15px; line-height: 1.6; }
 .rank { width: 100%; border-collapse: collapse; font-size: 14px; }
 .rank th, .rank td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
