@@ -148,6 +148,38 @@ legend { font-weight: 700; font-size: 15px; padding: 0 4px; }
 details.past summary { font-weight: 700; cursor: pointer; }
 details.past .event { opacity: .85; }
 
+/* player event list: one row per event, opens to details */
+.elist { display: grid; gap: 0; margin-top: 8px; }
+.erow { border-top: 1px solid var(--line); border-left: 4px solid var(--div); padding: 8px 0 8px 8px; }
+.erow.div-multi {
+  border-left-color: transparent; background-origin: border-box;
+  background-image: linear-gradient(var(--red), var(--yellow), var(--green)); background-size: 4px 100%; background-repeat: no-repeat;
+}
+.erow-main { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.erow-open {
+  display: grid; gap: 2px; text-align: left; background: none; border: 0; padding: 2px 0; cursor: pointer; min-width: 0;
+}
+.erow-when { font-size: 15px; }
+.erow-what { font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.erow-what .div { font-size: 11px; padding: 0 5px; }
+.erow-count { font-size: 12px; color: var(--muted); }
+.erow-me { display: grid; justify-items: end; gap: 2px; font-size: 11px; color: var(--muted); }
+.erow-me select {
+  padding: 8px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink); font-size: 16px; color: var(--paper);
+}
+.erow-me select.st-join { border-color: var(--green); }
+.erow-me select.st-absent { border-color: var(--red); }
+.erow-me select.st-none { color: var(--muted); }
+.mine-fixed { font-size: 14px; font-weight: 700; color: var(--paper); }
+.erow-detail { padding: 4px 0 4px; }
+.erow-detail .info { color: var(--muted); font-size: 14px; }
+.erow-detail .note { font-size: 14px; }
+.erow .error:empty { display: none; }
+
+/* admin event list: a heading per date */
+.dhead { font-size: 14px; font-weight: 900; margin: 16px 0 0; padding-bottom: 2px; border-bottom: 2px solid var(--line); }
+.dhead + .event { border-top: 0; margin-top: 4px; }
+
 /* my page */
 .next { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .next .you { display: flex; align-items: center; gap: 6px; margin: 0; }
