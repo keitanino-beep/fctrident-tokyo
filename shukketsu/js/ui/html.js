@@ -1,5 +1,5 @@
 // Shared HTML helpers. Always escape user text (nicknames, places, ...) with esc().
-import { DIVISION_LABEL } from '../logic/labels.js';
+import { DIVISION_LABEL, eventDivisions } from '../logic/labels.js';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,6 +8,22 @@ export function esc(v) {
 // Division badge: color + the name as text (sosaichi red, soccer yellow, student green).
 export function divBadge(div) {
   return `<span class="div div-${esc(div)}">${esc(DIVISION_LABEL[div] ?? div)}</span>`;
+}
+
+// Badges of all of an event's divisions (a joint event has several).
+export function eventBadges(e) {
+  return eventDivisions(e).map(divBadge).join(' ');
+}
+
+// Card color class of an event: its division, or div-multi for a joint event.
+export function eventDivClass(e) {
+  const d = eventDivisions(e);
+  return d.length === 1 ? `div-${d[0]}` : 'div-multi';
+}
+
+// 備考 line of an event card ('' when there is none).
+export function noteLine(e) {
+  return e.note ? `<p class="note">${esc(e.note)}</p>` : '';
 }
 
 // Short message at the bottom of the screen (for コピーしました etc.).

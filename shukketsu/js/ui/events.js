@@ -1,9 +1,9 @@
 // 予定 tab: the player's division events, answer buttons, everyone's answers by name.
 // Also exports the shared live store (events + answers + members) that My Page uses.
 import { watchEvents, watchAnswers, setAnswer, listMembers, recheckSession } from '../data.js';
-import { STATUSES, STATUS_LABEL, TYPE_LABEL } from '../logic/labels.js';
+import { STATUSES, STATUS_LABEL, TYPE_LABEL, eventDivisions } from '../logic/labels.js';
 import { todayJST, formatDay } from '../logic/dates.js';
-import { esc, divBadge } from './html.js';
+import { esc, divBadge, eventBadges, eventDivClass, noteLine } from './html.js';
 
 // ---------------- live store ----------------
 // Kept while the same member is logged in; reset() when the session changes.
@@ -110,7 +110,8 @@ export function errorLine(e) {
 function answerLines(e) {
   const ans = live.answers[e.id];
   if (!ans || !live.members) return '<p class="muted small">読みこみ中…</p>';
-  const people = live.members.filter(m => (m.divisions || []).includes(e.division));
+  const divs = eventDivisions(e);
+  const people = live.members.filter(m => (m.divisions || []).some(d => divs.includes(d)));
   const groups = Object.fromEntries([...STATUSES, 'none'].map(s => [s, []]));
   for (const m of people) groups[STATUSES.includes(ans[m.id]) ? ans[m.id] : 'none'].push(m.nickname);
   const line = (label, names, cls = '') => `<li class="${cls}"><b>${esc(label)} ${names.length}</b>${
@@ -128,10 +129,11 @@ function eventCard(e, me, today) {
       `<button type="button" class="ans ans-${s}" data-ev="${esc(e.id)}" data-st="${s}" aria-pressed="${mine === s}">${STATUS_LABEL[s]}</button>`).join('')}</div>
       ${errorLine(e)}`
     : `<p class="mine">あなた：<b>${mine ? STATUS_LABEL[mine] : '未回答'}</b></p>`;
-  return `<article class="event div-${esc(e.division)}">
-    <h3>${divBadge(e.division)} <span class="etype">${esc(TYPE_LABEL[e.type] ?? e.type ?? '')}</span>
+  return `<article class="event ${eventDivClass(e)}">
+    <h3>${eventBadges(e)} <span class="etype">${esc(TYPE_LABEL[e.type] ?? e.type ?? '')}</span>
       <span class="when">${e.date === today ? '<span class="today">今日</span> ' : ''}${esc(formatDay(e.date))}${timeText(e)}</span></h3>
     ${info ? `<p class="info">${info}</p>` : ''}
+    ${noteLine(e)}
     ${open ? '<p class="you">あなた：</p>' : ''}${buttons}
     ${answerLines(e)}
   </article>`;

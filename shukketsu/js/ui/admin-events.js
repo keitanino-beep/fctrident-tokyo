@@ -4,15 +4,15 @@ import {
   watchEvents, watchAnswers, listMembers, setAnswer, clearAnswer, saveEvent, deleteEvent,
   getGameStats, saveGameStats, saveLegacyGoals, getLegacyGoals, loadImportData, UserError,
 } from '../data.js';
-import { DIVISIONS, DIVISION_LABEL, TYPE_LABEL, STATUSES, STATUS_LABEL } from '../logic/labels.js';
+import { DIVISIONS, DIVISION_LABEL, TYPE_LABEL, STATUSES, STATUS_LABEL, eventDivisions } from '../logic/labels.js';
 import { todayJST, formatDay, yearOf } from '../logic/dates.js';
-import { parseScorers, matchScorer } from '../logic/stats.js';
-import { esc, divBadge } from './html.js';
+import { parseScorers, matchScorer, gameDivision } from '../logic/stats.js';
+import { esc, eventBadges, eventDivClass, noteLine } from './html.js';
 
 const IMPORT_YEAR = 2026;
 const TYPES = Object.keys(TYPE_LABEL);
 const STAT_KEYS = [['goals', '得点'], ['assists', 'アシスト'], ['taninoAwards', '谷野賞']];
-const EMPTY_EVENT = { division: '', type: '', date: '', start: '', end: '', place: '', meetTime: '', uniform: '' };
+const EMPTY_EVENT = { divisions: [], type: '', date: '', start: '', end: '', place: '', meetTime: '', uniform: '', note: '' };
 
 const st = {
   started: false,
@@ -98,9 +98,10 @@ function pending(parts) {
   return failed ? msgLine(failed) : '<p class="muted small">読みこみ中…</p>';
 }
 
-// members now in the event's division, plus anyone who already answered or has stats
+// members now in one of the event's divisions, plus anyone who already answered or has stats
 function peopleOf(e) {
-  const ids = new Set((st.members || []).filter(m => (m.divisions || []).includes(e.division)).map(m => m.id));
+  const divs = eventDivisions(e);
+  const ids = new Set((st.members || []).filter(m => (m.divisions || []).some(d => divs.includes(d))).map(m => m.id));
   for (const id of Object.keys(st.answers || {})) ids.add(id);
   for (const id of Object.keys(st.stats || {})) ids.add(id);
   return [...ids].sort(byName);
@@ -119,16 +120,16 @@ function formView() {
       <input type="${type}" data-f="${k}" data-k="f-${k}" value="${esc(d[k])}" ${extra}></label>`;
   return `<form class="form ev-form" novalidate>
     <h3>${esc(title)}</h3>
-    <div class="row2">
-      <label>部門
-        <select data-f="division" data-k="f-division">${opt('', 'えらぶ', !d.division)}${DIVISIONS.map(v => opt(v, DIVISION_LABEL[v], d.division === v)).join('')}</select></label>
-      <label>種類
-        <select data-f="type" data-k="f-type">${opt('', 'えらぶ', !d.type)}${TYPES.map(v => opt(v, TYPE_LABEL[v], d.type === v)).join('')}</select></label>
-    </div>
+    <fieldset class="ev-divs"><legend>部門 <small class="muted">合同なら複数えらぶ</small></legend>
+      ${DIVISIONS.map(v => `<label class="check div-${v}"><input type="checkbox" data-div="${v}" data-k="f-div-${v}" ${d.divisions.includes(v) ? 'checked' : ''}> <span>${esc(DIVISION_LABEL[v])}</span></label>`).join('')}
+    </fieldset>
+    <label>種類
+      <select data-f="type" data-k="f-type">${opt('', 'えらぶ', !d.type)}${TYPES.map(v => opt(v, TYPE_LABEL[v], d.type === v)).join('')}</select></label>
     ${text('date', '日付', 'date')}
     <div class="row2">${text('start', '開始', 'time')}${text('end', '終了', 'time')}</div>
     ${text('place', '場所', 'text', 'maxlength="60"')}
     <div class="row2">${text('meetTime', '集合時間', 'time')}${text('uniform', 'ユニフォーム', 'text', 'maxlength="30"')}</div>
+    ${text('note', '備考', 'text', 'maxlength="100"')}
     <p class="error" role="alert">${esc(f.error || '')}</p>
     <div class="btn-row">
       <button type="submit" class="btn" ${f.busy ? 'disabled' : ''}>${f.mode === 'edit' ? '保存する' : '作る'}</button>
@@ -140,8 +141,9 @@ function formView() {
 function openForm(mode, e) {
   const data = { ...EMPTY_EVENT };
   if (e) for (const k of Object.keys(EMPTY_EVENT)) data[k] = e[k] ?? '';
+  data.divisions = e ? eventDivisions(e) : [];
   if (mode === 'copy') data.date = '';
-  if (mode === 'new' && st.filter !== 'all') data.division = st.filter;
+  if (mode === 'new' && st.filter !== 'all') data.divisions = [st.filter];
   st.form = { mode, id: mode === 'edit' ? e.id : null, data, error: '', busy: false };
   st.confirmDel = null;
   paint();
@@ -151,7 +153,7 @@ function openForm(mode, e) {
 async function submitForm() {
   const f = st.form;
   const d = f.data;
-  f.error = !d.division ? '部門をえらんでください'
+  f.error = !d.divisions.length ? '部門をえらんでください'
     : !d.type ? '種類をえらんでください'
     : !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? '日付を入れてください'
     : d.start && d.end && d.end < d.start ? '終了は開始よりあとにしてください'
@@ -163,7 +165,7 @@ async function submitForm() {
     const id = await saveEvent({ ...d, id: f.id || undefined });
     st.form = null;
     st.msg = { top: { text: f.mode === 'edit' ? '保存しました' : '予定を作りました', ok: true } };
-    if (st.filter !== 'all' && st.filter !== d.division) st.filter = 'all';
+    if (st.filter !== 'all' && !d.divisions.includes(st.filter)) st.filter = 'all';
     if (d.date < todayJST()) st.showPast = true;
     if (st.open === id) refreshStats(id);
   } catch (e) {
@@ -270,7 +272,9 @@ function statsTable(e) {
 }
 
 async function saveStats(e) {
-  const rows = statRows().map(id => Object.fromEntries([['memberId', id], ...STAT_KEYS.map(([k]) => [k, statValue(id, k)])]));
+  const divs = eventDivisions(e);
+  const rows = statRows().map(id => Object.fromEntries([['memberId', id], ['division', gameDivision(divs, memberById(id)?.divisions)],
+    ...STAT_KEYS.map(([k]) => [k, statValue(id, k)])]));
   const bad = rows.some(r => STAT_KEYS.some(([k]) => {
     const n = Number(r[k] === '' ? 0 : r[k]);
     return !Number.isInteger(n) || n < 0 || n > 99;
@@ -280,7 +284,7 @@ async function saveStats(e) {
   st.busy.stats = true;
   paint();
   try {
-    await saveGameStats(e.id, e.division, e.date, rows);
+    await saveGameStats(e.id, e.date, rows);
     st.stats = await getGameStats(e.id);
     st.draft = {};
     st.added = [];
@@ -302,10 +306,11 @@ function eventCard(e, today) {
         <div class="btn-row"><button type="button" class="btn danger" data-act="del-yes" data-ev="${esc(e.id)}" ${st.busy['del:' + e.id] ? 'disabled' : ''}>削除する</button>
         <button type="button" class="btn-sm" data-act="del-no">やめる</button></div>${msgLine('del:' + e.id)}</div>`
     : '';
-  return `<article class="event div-${esc(e.division)}${isOpen ? ' opened' : ''}" data-id="${esc(e.id)}">
-    <h3>${divBadge(e.division)} <span class="etype">${esc(TYPE_LABEL[e.type] ?? e.type ?? '')}</span>
+  return `<article class="event ${eventDivClass(e)}${isOpen ? ' opened' : ''}" data-id="${esc(e.id)}">
+    <h3>${eventBadges(e)} <span class="etype">${esc(TYPE_LABEL[e.type] ?? e.type ?? '')}</span>
       <span class="when">${e.date === today ? '<span class="today">今日</span> ' : ''}${esc(formatDay(e.date))} ${esc(timeText(e))}</span></h3>
     ${info ? `<p class="info">${info}</p>` : ''}
+    ${noteLine(e)}
     <div class="ev-acts">
       <button type="button" class="btn-sm" data-act="open" data-ev="${esc(e.id)}" aria-expanded="${isOpen}">${isOpen ? 'とじる' : e.type === 'match' ? '回答・成績' : '回答'}</button>
       <button type="button" class="btn-sm" data-act="edit" data-ev="${esc(e.id)}">直す</button>
@@ -406,7 +411,7 @@ export function render(state) {
   }
   if (!st.events) return `<section class="card"><h2>予定の管理</h2><p class="loading">読みこみ中…</p></section>`;
   const today = todayJST();
-  const shown = st.events.filter(e => st.filter === 'all' || e.division === st.filter);
+  const shown = st.events.filter(e => st.filter === 'all' || eventDivisions(e).includes(st.filter));
   const next = shown.filter(e => e.date >= today);
   const past = shown.filter(e => e.date < today).reverse();
   return `<section class="card admin-events">
@@ -458,6 +463,11 @@ function wire() {
       const upd = () => { st.form.data[el.dataset.f] = el.value; };
       el.addEventListener('input', upd);
       el.addEventListener('change', upd);
+    }
+    for (const el of form.querySelectorAll('[data-div]')) {
+      el.addEventListener('change', () => {
+        st.form.data.divisions = DIVISIONS.filter(v => form.querySelector(`[data-div="${v}"]`).checked);
+      });
     }
     form.addEventListener('submit', ev => { ev.preventDefault(); if (!st.form.busy) submitForm(); });
     form.querySelector('[data-act="form-cancel"]').addEventListener('click', () => { st.form = null; paint(); });

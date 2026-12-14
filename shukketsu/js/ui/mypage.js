@@ -7,7 +7,7 @@ import { attendanceFor } from '../logic/attendance.js';
 import { myFees } from '../logic/fees.js';
 import { statTotals } from '../logic/stats.js';
 import { photosFor } from '../logic/photos.js';
-import { esc, divBadge } from './html.js';
+import { esc, divBadge, eventBadges } from './html.js';
 import { live, startLive, onLive, isOpen, timeText, saveAnswer, errorLine } from './events.js';
 
 const PAGE = 12;
@@ -69,7 +69,7 @@ function nextSection(me, today) {
         </select>`
       : `<b>${st ? STATUS_LABEL[st] : '未回答'}</b>`;
     return `<li class="next">
-      <div>${divBadge(e.division)} ${esc(TYPE_LABEL[e.type] ?? e.type ?? '')} ${esc(formatDay(e.date))}${timeText(e)} ${esc(e.place ?? '')}</div>
+      <div>${eventBadges(e)} ${esc(TYPE_LABEL[e.type] ?? e.type ?? '')} ${esc(formatDay(e.date))}${timeText(e)} ${esc(e.place ?? '')}</div>
       <label class="you">あなた：${select}</label>
       ${errorLine(e)}
     </li>`;

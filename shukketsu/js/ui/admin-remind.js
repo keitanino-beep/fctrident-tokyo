@@ -1,6 +1,6 @@
 // 催促 (admin): per-division reminder text to copy into LINE.
 import { watchEvents, watchAnswers, listMembers } from '../data.js';
-import { DIVISIONS, DIVISION_LABEL } from '../logic/labels.js';
+import { DIVISIONS, DIVISION_LABEL, eventDivisions } from '../logic/labels.js';
 import { todayJST } from '../logic/dates.js';
 import { reminderText } from '../logic/reminder.js';
 import { SITE_URL } from '../config.js';
@@ -30,7 +30,7 @@ function start() {
 
 function upcoming() {
   const today = todayJST();
-  return (st.events || []).filter(e => e.division === st.division && e.date >= today);
+  return (st.events || []).filter(e => eventDivisions(e).includes(st.division) && e.date >= today);
 }
 
 // listen to answers of the chosen division's upcoming events (resubscribe only when the set changes)
