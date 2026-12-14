@@ -2,13 +2,14 @@
 // batch shapes below — change them together.
 import { auth, db, fbAuth, fbStore } from './firebase.js';
 import { validateNickname, nicknameKey, hiddenEmail, validatePassword, newResetCode } from './logic/auth-util.js';
-import { DIVISIONS } from './logic/labels.js';
+import { DIVISIONS, eventDivisions } from './logic/labels.js';
 import { todayJST, answerDeadline, yearOf } from './logic/dates.js';
 import { buildCharges } from './logic/fees.js';
+import { gameDivision } from './logic/stats.js';
 
 const {
   doc, getDoc, getDocs, setDoc, deleteDoc, collection, collectionGroup, query, where, onSnapshot, writeBatch,
-  serverTimestamp, Timestamp, runTransaction, arrayUnion, arrayRemove,
+  serverTimestamp, Timestamp, runTransaction, arrayUnion, arrayRemove, deleteField,
 } = fbStore;
 const { onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, deleteUser } = fbAuth;
 
@@ -304,7 +305,7 @@ export function watchEvents(divisions, cb, onError = e => console.error(e)) {
   if (divisions !== 'all') {
     const divs = DIVISIONS.filter(d => (divisions || []).includes(d));
     if (!divs.length) { cb([]); return () => {}; }
-    q = query(q, where('division', 'in', divs));
+    q = query(q, where('divisions', 'array-contains-any', divs));
   }
   return onSnapshot(q, snap => {
     cb(snap.docs.map(d => ({ id: d.id, ...d.data() })).sort(byDateStart));
@@ -391,13 +392,15 @@ async function commitChunked(ops) {
   }
 }
 
-const EVENT_FIELDS = ['division', 'type', 'date', 'start', 'end', 'place', 'meetTime', 'uniform'];
+const EVENT_FIELDS = ['type', 'date', 'start', 'end', 'place', 'meetTime', 'uniform', 'note'];
 
-// Create (no event.id) or update an event. answerUntil = the next day 00:00 JST of `date`
-// (recomputed on every save, so a date change moves it). Returns the event id.
-// If the division or date of an existing event changes, its game stats follow.
+// Create (no event.id) or update an event. event.divisions: one or more divisions (a joint
+// event has several). answerUntil = the next day 00:00 JST of `date` (recomputed on every
+// save, so a date change moves it). Returns the event id.
+// If the divisions or date of an existing event change, its game stats follow.
 export async function saveEvent(event) {
-  const data = {};
+  const data = { divisions: eventDivisions({ divisions: event.divisions }) };
+  if (!data.divisions.length) throw new UserError('部門をえらんでください');
   for (const k of EVENT_FIELDS) data[k] = String(event[k] ?? '').trim();
   data.answerUntil = Timestamp.fromDate(answerDeadline(data.date));
   if (!event.id) {
@@ -409,10 +412,15 @@ export async function saveEvent(event) {
   const before = await getDoc(ref);
   if (!before.exists()) throw new UserError('この予定は、もう削除されています');
   const old = before.data();
-  const ops = [{ type: 'update', ref, data }];
-  if (old.division !== data.division || old.date !== data.date) {
+  // `division` is the field of events made before joint events existed
+  const ops = [{ type: 'update', ref, data: { ...data, division: deleteField() } }];
+  if (eventDivisions(old).join() !== data.divisions.join() || old.date !== data.date) {
     const games = await getDocs(query(collectionGroup(db, 'games'), where('eventId', '==', event.id)));
-    for (const g of games.docs) ops.push({ type: 'update', ref: g.ref, data: { division: data.division, year: yearOf(data.date) } });
+    for (const g of games.docs) {
+      const m = await getDoc(doc(db, 'members', g.data().memberId));
+      const division = gameDivision(data.divisions, m.exists() ? m.data().divisions : []);
+      ops.push({ type: 'update', ref: g.ref, data: { division, year: yearOf(data.date) } });
+    }
   }
   await commitChunked(ops);
   return event.id;
@@ -440,15 +448,15 @@ const count = v => {
   return Number.isInteger(n) && n > 0 ? n : 0;
 };
 
-// rows: [{memberId, goals, assists, taninoAwards}] → stats/{memberId}/games/{eventId}.
+// rows: [{memberId, division, goals, assists, taninoAwards}] → stats/{memberId}/games/{eventId}.
 // Rows that are all zero delete the doc.
-export async function saveGameStats(eventId, division, date, rows) {
+export async function saveGameStats(eventId, date, rows) {
   const year = yearOf(date);
   const ops = rows.map(r => {
     const ref = doc(db, 'stats', r.memberId, 'games', eventId);
     const goals = count(r.goals), assists = count(r.assists), taninoAwards = count(r.taninoAwards);
     return goals || assists || taninoAwards
-      ? { type: 'set', ref, data: { memberId: r.memberId, eventId, division, year, goals, assists, taninoAwards } }
+      ? { type: 'set', ref, data: { memberId: r.memberId, eventId, division: r.division, year, goals, assists, taninoAwards } }
       : { type: 'delete', ref };
   });
   await commitChunked(ops);
