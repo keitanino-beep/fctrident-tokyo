@@ -308,7 +308,7 @@ function eventCard(e, today) {
     : '';
   return `<article class="event ${eventDivClass(e)}${isOpen ? ' opened' : ''}" data-id="${esc(e.id)}">
     <h3>${eventBadges(e)} <span class="etype">${esc(TYPE_LABEL[e.type] ?? e.type ?? '')}</span>
-      <span class="when">${e.date === today ? '<span class="today">今日</span> ' : ''}${esc(formatDay(e.date))} ${esc(timeText(e))}</span></h3>
+      <span class="when">${esc(timeText(e))}</span></h3>
     ${info ? `<p class="info">${info}</p>` : ''}
     ${noteLine(e)}
     <div class="ev-acts">
@@ -320,6 +320,20 @@ function eventCard(e, today) {
     ${del}
     ${isOpen ? `<div class="ev-detail">${answerTable(e)}${statsTable(e)}</div>` : ''}
   </article>`;
+}
+
+// Event cards under one heading per date (今日 marked).
+function byDate(list, today) {
+  let out = '';
+  let last = null;
+  for (const e of list) {
+    if (e.date !== last) {
+      out += `<h4 class="dhead">${e.date === today ? '<span class="today">今日</span> ' : ''}${esc(formatDay(e.date))}</h4>`;
+      last = e.date;
+    }
+    out += eventCard(e, today);
+  }
+  return out;
 }
 
 function filterChips() {
@@ -420,11 +434,11 @@ export function render(state) {
       ${msgLine('top')}
       ${st.form ? formView() : '<button type="button" class="btn" data-act="new">＋ 新しい予定</button>'}
       <h3 class="year">これからの予定（${next.length}）</h3>
-      ${next.length ? next.map(e => eventCard(e, today)).join('') : '<p class="muted">ありません</p>'}
+      ${next.length ? byDate(next, today) : '<p class="muted">ありません</p>'}
     </section>
     <details class="card past" ${st.showPast ? 'open' : ''}>
       <summary>過去の予定（${past.length}）</summary>
-      ${st.showPast ? (past.length ? past.map(e => eventCard(e, today)).join('') : '<p class="muted">ありません</p>') : ''}
+      ${st.showPast ? (past.length ? byDate(past, today) : '<p class="muted">ありません</p>') : ''}
     </details>
     ${importPanel()}`;
 }

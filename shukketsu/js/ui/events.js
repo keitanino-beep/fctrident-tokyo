@@ -1,4 +1,5 @@
-// 予定 tab: the player's division events, answer buttons, everyone's answers by name.
+// 予定 tab: the player's division events as a list (one row per event, answer in the row);
+// a row opens to details and everyone's answers by name.
 // Also exports the shared live store (events + answers + members) that My Page uses.
 import { watchEvents, watchAnswers, setAnswer, listMembers, recheckSession } from '../data.js';
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, eventDivisions } from '../logic/labels.js';
@@ -15,6 +16,7 @@ export const live = {
   error: null,
   errors: {},          // {eventId: message} answer save errors
   showPast: false,
+  opened: new Set(),   // eventIds whose row is opened
 };
 let unsubEvents = null;
 const answerUnsubs = new Map(); // eventId -> unsubscribe
@@ -36,7 +38,7 @@ export function stopLive() {
   unsubEvents = null;
   for (const u of answerUnsubs.values()) u();
   answerUnsubs.clear();
-  Object.assign(live, { memberId: null, events: null, answers: {}, members: null, error: null, errors: {}, showPast: false });
+  Object.assign(live, { memberId: null, events: null, answers: {}, members: null, error: null, errors: {}, showPast: false, opened: new Set() });
 }
 
 export function startLive(member) {
@@ -107,36 +109,64 @@ export function errorLine(e) {
 }
 
 // ---------------- view ----------------
-function answerLines(e) {
+// People of the event (members of any of its divisions) grouped by answer.
+function groupsOf(e) {
   const ans = live.answers[e.id];
-  if (!ans || !live.members) return '<p class="muted small">読みこみ中…</p>';
+  if (!ans || !live.members) return null;
   const divs = eventDivisions(e);
   const people = live.members.filter(m => (m.divisions || []).some(d => divs.includes(d)));
   const groups = Object.fromEntries([...STATUSES, 'none'].map(s => [s, []]));
   for (const m of people) groups[STATUSES.includes(ans[m.id]) ? ans[m.id] : 'none'].push(m.nickname);
+  return groups;
+}
+
+function answerLines(e) {
+  const groups = groupsOf(e);
+  if (!groups) return '<p class="muted small">読みこみ中…</p>';
   const line = (label, names, cls = '') => `<li class="${cls}"><b>${esc(label)} ${names.length}</b>${
     names.length ? `：${names.map(esc).join('、')}` : ''}</li>`;
   return `<ul class="who">${STATUSES.map(s => line(STATUS_LABEL[s], groups[s], `st-${s}`)).join('')}${
     line('未回答', groups.none, 'st-none')}</ul>`;
 }
 
-function eventCard(e, me, today) {
-  const mine = live.answers[e.id]?.[me.id];
-  const open = isOpen(e, today);
-  const info = [e.place, e.meetTime && `集合 ${e.meetTime}`, e.uniform && `ユニ：${e.uniform}`].filter(Boolean).map(esc).join(' ／ ');
-  const buttons = open
-    ? `<div class="answer" role="group" aria-label="あなたの回答">${STATUSES.map(s =>
-      `<button type="button" class="ans ans-${s}" data-ev="${esc(e.id)}" data-st="${s}" aria-pressed="${mine === s}">${STATUS_LABEL[s]}</button>`).join('')}</div>
-      ${errorLine(e)}`
-    : `<p class="mine">あなた：<b>${mine ? STATUS_LABEL[mine] : '未回答'}</b></p>`;
-  return `<article class="event ${eventDivClass(e)}">
-    <h3>${eventBadges(e)} <span class="etype">${esc(TYPE_LABEL[e.type] ?? e.type ?? '')}</span>
-      <span class="when">${e.date === today ? '<span class="today">今日</span> ' : ''}${esc(formatDay(e.date))}${timeText(e)}</span></h3>
-    ${info ? `<p class="info">${info}</p>` : ''}
-    ${noteLine(e)}
-    ${open ? '<p class="you">あなた：</p>' : ''}${buttons}
-    ${answerLines(e)}
+function countText(e) {
+  const g = groupsOf(e);
+  return g ? `参加${g.join.length}・未回答${g.none.length}` : '…';
+}
+
+// My answer: a select while answering is open, else the answer as text.
+function myAnswer(e, me, today) {
+  const raw = live.answers[e.id]?.[me.id];
+  const mine = STATUSES.includes(raw) ? raw : null;
+  if (!isOpen(e, today)) return `<span class="mine-fixed">${mine ? STATUS_LABEL[mine] : '未回答'}</span>`;
+  // answers not loaded yet: don't show 未回答 to someone who has answered
+  if (!live.answers[e.id]) return '<select disabled aria-label="読みこみ中"><option>…</option></select>';
+  return `<select data-ev="${esc(e.id)}" class="st-${mine || 'none'}" aria-label="${esc(formatDay(e.date))}の あなたの回答">
+    ${mine ? '' : '<option value="" selected>未回答</option>'}
+    ${STATUSES.map(s => `<option value="${s}" ${s === mine ? 'selected' : ''}>${STATUS_LABEL[s]}</option>`).join('')}
+  </select>`;
+}
+
+function eventRow(e, me, today) {
+  const opened = live.opened.has(e.id);
+  const info = [[e.start, e.end].filter(Boolean).join('〜'), e.place, e.meetTime && `集合 ${e.meetTime}`, e.uniform && `ユニ：${e.uniform}`]
+    .filter(Boolean).map(esc).join(' ／ ');
+  return `<article class="erow ${eventDivClass(e)}${opened ? ' opened' : ''}">
+    <div class="erow-main">
+      <button type="button" class="erow-open" data-open="${esc(e.id)}" aria-expanded="${opened}">
+        <span class="erow-when">${e.date === today ? '<span class="today">今日</span> ' : ''}<b>${esc(formatDay(e.date))}</b> ${esc(e.start || '')}</span>
+        <span class="erow-what">${eventBadges(e)} <b>${esc(TYPE_LABEL[e.type] ?? e.type ?? '')}</b> ${esc(e.place || '')}</span>
+        <span class="erow-count">${esc(countText(e))} <span class="chev" aria-hidden="true">${opened ? '▾' : '▸'}</span></span>
+      </button>
+      <div class="erow-me"><span aria-hidden="true">あなた</span>${myAnswer(e, me, today)}</div>
+    </div>
+    ${errorLine(e)}
+    ${opened ? `<div class="erow-detail">${info ? `<p class="info">${info}</p>` : ''}${noteLine(e)}${answerLines(e)}</div>` : ''}
   </article>`;
+}
+
+function rows(list, me, today) {
+  return `<div class="elist">${list.map(e => eventRow(e, me, today)).join('')}</div>`;
 }
 
 let view = null; // {root, state}
@@ -154,29 +184,45 @@ export function render(state) {
   return `<section class="card events">
       <h2>これからの予定</h2>
       <p class="divs">${me.divisions.map(divBadge).join(' ')}</p>
-      ${next.length ? next.map(e => eventCard(e, me, today)).join('') : '<p class="muted">まだ予定はありません</p>'}
+      ${next.length ? rows(next, me, today) : '<p class="muted">まだ予定はありません</p>'}
     </section>
     <details class="card past" ${live.showPast ? 'open' : ''}>
       <summary>過去の予定（${past.length}）</summary>
-      ${live.showPast ? (past.length ? past.map(e => eventCard(e, me, today)).join('') : '<p class="muted">ありません</p>') : ''}
+      ${live.showPast ? (past.length ? rows(past, me, today) : '<p class="muted">ありません</p>') : ''}
     </details>`;
 }
 
+// A repaint while a select is open would close the phone's picker: wait until it loses focus.
+let deferred = false;
 function paint() {
   if (!view || !view.root.isConnected || view.state.tab !== 'events' || !view.state.session) return;
+  const a = document.activeElement;
+  if (a && a.tagName === 'SELECT' && view.root.contains(a)) { deferred = true; return; }
+  deferred = false;
+  const focusOpen = a && view.root.contains(a) ? a.dataset.open : null;
   view.root.innerHTML = render(view.state);
   wire();
+  // keep focus on the row button that was just opened / closed
+  if (focusOpen) view.root.querySelector(`[data-open="${CSS.escape(focusOpen)}"]`)?.focus({ preventScroll: true });
 }
 onLive(paint);
 
 function wire() {
   const { root, state } = view;
   const me = state.session.member;
-  for (const b of root.querySelectorAll('button.ans')) {
+  for (const sel of root.querySelectorAll('select[data-ev]')) {
+    sel.addEventListener('change', () => {
+      const e = live.events?.find(x => x.id === sel.dataset.ev);
+      if (e && sel.value) saveAnswer(e, me.id, sel.value);
+      sel.blur();
+    });
+    sel.addEventListener('blur', () => { if (deferred) paint(); });
+  }
+  for (const b of root.querySelectorAll('[data-open]')) {
     b.addEventListener('click', () => {
-      const e = live.events.find(x => x.id === b.dataset.ev);
-      if (!e) return;
-      saveAnswer(e, me.id, b.dataset.st);
+      const id = b.dataset.open;
+      if (live.opened.has(id)) live.opened.delete(id); else live.opened.add(id);
+      paint();
     });
   }
   const past = root.querySelector('details.past');
