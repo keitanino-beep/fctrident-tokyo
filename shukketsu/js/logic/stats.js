@@ -40,3 +40,9 @@ export function matchScorer(name, members, roster = []) {
   const hits = members.filter((x) => strip(x.nickname) === key);
   return hits.length === 1 ? hits[0].id : null;
 }
+
+// Division a member's game stats go to: the first event division the member is in,
+// else the event's first division.
+export function gameDivision(eventDivs, memberDivs) {
+  return eventDivs.find((d) => (memberDivs || []).includes(d)) ?? eventDivs[0];
+}

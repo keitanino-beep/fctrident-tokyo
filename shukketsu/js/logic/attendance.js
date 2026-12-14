@@ -1,34 +1,41 @@
 // Attendance rates and ranking. Pure, no Firebase.
-import { DIVISIONS } from './labels.js';
+import { DIVISIONS, eventDivisions } from './labels.js';
 
 const rateOf = (joined, total) => (total === 0 ? null : joined / total);
 
-function divisionCount(member, division, events, answers, today) {
+// Past events of `division` since the member joined it. Returns {counted, joined} id lists.
+function divisionEvents(member, division, events, answers, today) {
   const since = member.divisionsSince && member.divisionsSince[division];
-  let joined = 0;
-  let total = 0;
+  const counted = [];
+  const joined = [];
   for (const e of events) {
-    if (e.division !== division) continue;
+    if (!eventDivisions(e).includes(division)) continue;
     if (!(e.date < today)) continue;
     if (since && e.date < since) continue;
-    total++;
-    if (answers && answers[e.id] && answers[e.id][member.id] === 'join') joined++;
+    counted.push(e.id);
+    if (answers && answers[e.id] && answers[e.id][member.id] === 'join') joined.push(e.id);
   }
-  return { joined, total, rate: rateOf(joined, total) };
+  return { counted, joined };
 }
 
+function divisionCount(member, division, events, answers, today) {
+  const { counted, joined } = divisionEvents(member, division, events, answers, today);
+  return { joined: joined.length, total: counted.length, rate: rateOf(joined.length, counted.length) };
+}
+
+// byDivision: per division. all: every counted event once (a joint event is not counted twice).
 export function attendanceFor(member, events, answers, today) {
   const byDivision = {};
-  let joined = 0;
-  let total = 0;
+  const counted = new Set();
+  const joined = new Set();
   for (const d of DIVISIONS) {
     if (!(member.divisions || []).includes(d)) continue;
-    const c = divisionCount(member, d, events, answers, today);
-    byDivision[d] = c;
-    joined += c.joined;
-    total += c.total;
+    const r = divisionEvents(member, d, events, answers, today);
+    byDivision[d] = { joined: r.joined.length, total: r.counted.length, rate: rateOf(r.joined.length, r.counted.length) };
+    r.counted.forEach((id) => counted.add(id));
+    r.joined.forEach((id) => joined.add(id));
   }
-  return { byDivision, all: { joined, total, rate: rateOf(joined, total) } };
+  return { byDivision, all: { joined: joined.size, total: counted.size, rate: rateOf(joined.size, counted.size) } };
 }
 
 export function ranking(division, members, events, answers, today) {

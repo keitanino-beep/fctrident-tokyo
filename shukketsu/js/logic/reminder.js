@@ -1,11 +1,11 @@
-import { DIVISION_LABEL, TYPE_LABEL } from './labels.js';
+import { DIVISION_LABEL, TYPE_LABEL, eventDivisions } from './labels.js';
 import { formatDay } from './dates.js';
 
 // LINE reminder text for upcoming events with pending answers, or null.
 export function reminderText(division, events, members, answers, today, url) {
   const inDiv = members.filter((m) => (m.divisions || []).includes(division));
   const upcoming = events
-    .filter((e) => e.division === division && e.date >= today)
+    .filter((e) => eventDivisions(e).includes(division) && e.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
   const blocks = [];
   for (const e of upcoming) {
