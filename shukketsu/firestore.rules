@@ -161,6 +161,32 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/events/$(eventId)).data.divisions
              .hasAny(get(memberPath(memberId)).data.divisions);
       }
+
+      // answerLog: one line per answer change (from -> to), written in the same
+      // transaction as the answer. Only the admin reads it. `from` / `to` must be the
+      // answer's status before / after this request (null = no answer), and differ, so
+      // a line can only come with a real change of that member's answer.
+      match /answerLog/{logId} {
+        allow read, delete: if isAdmin();
+        allow create: if (isAdmin() || (isMember() && request.resource.data.memberId == myMemberId()))
+          && onlyKeys(['memberId', 'from', 'to', 'at', 'by'])
+          && request.resource.data.memberId is string
+          && request.resource.data.at == request.time
+          && request.resource.data.by == myMemberId()
+          && request.resource.data.from == answerStatus(false, eventId, request.resource.data.memberId)
+          && request.resource.data.to == answerStatus(true, eventId, request.resource.data.memberId)
+          && request.resource.data.from != request.resource.data.to;
+      }
+    }
+    // answer status before (after = false) or after this request; null when there is none
+    function answerStatus(after, eventId, memberId) {
+      let p = /databases/$(database)/documents/events/$(eventId)/answers/$(memberId);
+      return after
+        ? (existsAfter(p) ? getAfter(p).data.status : null)
+        : (exists(p) ? get(p).data.status : null);
+    }
+    match /{path=**}/answerLog/{logId} {
+      allow read: if isAdmin();
     }
     // answers: every member can read (also as a collection-group query)
     match /{path=**}/answers/{answerId} {

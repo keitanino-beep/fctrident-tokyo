@@ -231,6 +231,11 @@ details.past .event { opacity: .85; }
 .ev-detail h4 { margin: 6px 0 0; font-size: 15px; }
 .ev-detail h4 small { font-weight: 400; font-size: 12px; }
 .atable { gap: 4px; }
+.loglist { display: grid; gap: 2px; max-height: 16em; overflow-y: auto; font-size: 14px; }
+.lrow { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.lrow .lwhen { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 7.5em; }
+.lrow .lname { font-weight: 700; }
+.lrow.dropped .lchange { color: #ff6b6b; font-weight: 700; }
 .arow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; }
 .arow .error, .arow .okmsg { grid-column: 1 / -1; }
 .aname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
