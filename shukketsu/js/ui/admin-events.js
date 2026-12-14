@@ -1,13 +1,14 @@
 // 予定の管理 (admin): event list for all divisions, create / edit / copy / delete,
 // answer override per member, match stats, and the 2026 goals import.
 import {
-  watchEvents, watchAnswers, listMembers, setAnswer, clearAnswer, saveEvent, deleteEvent,
+  watchEvents, watchAnswers, watchAnswerLog, listMembers, setAnswer, clearAnswer, saveEvent, deleteEvent,
   getGameStats, saveGameStats, saveLegacyGoals, getLegacyGoals, loadImportData, UserError,
 } from '../data.js';
 import { DIVISIONS, DIVISION_LABEL, TYPE_LABEL, STATUSES, STATUS_LABEL, eventDivisions } from '../logic/labels.js';
 import { todayJST, formatDay, yearOf } from '../logic/dates.js';
 import { parseScorers, matchScorer, gameDivision } from '../logic/stats.js';
 import { esc, eventBadges, eventDivClass, noteLine } from './html.js';
+import { logView } from '../logic/answer-log.js';
 
 const IMPORT_YEAR = 2026;
 const TYPES = Object.keys(TYPE_LABEL);
@@ -25,6 +26,7 @@ const st = {
   confirmDel: null,   // eventId waiting for 削除する
   open: null,         // eventId whose answers / stats are shown
   answers: null,      // {memberId: status} of the open event
+  log: null,          // answerLog lines of the open event, newest first
   stats: null,        // {memberId: {goals, assists, taninoAwards}} saved for the open event
   draft: {},          // {memberId: {goals, assists, taninoAwards}} typed, not saved yet
   added: [],          // memberIds added to the stats table with + 追加
@@ -34,6 +36,7 @@ const st = {
 };
 let unsubEvents = null;
 let unsubAnswers = null;
+let unsubLog = null;
 let view = null; // {root, state}
 
 function failText(e) {
@@ -65,10 +68,11 @@ function loadMembers() {
 export function reset() {
   unsubEvents?.();
   unsubAnswers?.();
-  unsubEvents = unsubAnswers = null;
+  unsubLog?.();
+  unsubEvents = unsubAnswers = unsubLog = null;
   Object.assign(st, {
     started: false, events: null, error: null, members: null, filter: 'all', showPast: false, form: null,
-    confirmDel: null, open: null, answers: null, stats: null, draft: {}, added: [], msg: {}, busy: {}, imp: null,
+    confirmDel: null, open: null, answers: null, log: null, stats: null, draft: {}, added: [], msg: {}, busy: {}, imp: null,
   });
   view = null;
 }
@@ -186,6 +190,11 @@ function openEvent(id) {
     st.answers = map[id];
     paint();
   }, e => { console.warn(e); st.msg.answers = { text: '回答を読みこめませんでした' }; paint(); });
+  unsubLog = watchAnswerLog(id, list => {
+    if (st.open !== id) return;
+    st.log = list;
+    paint();
+  }, e => { console.warn(e); st.msg.log = { text: '変更履歴を読みこめませんでした' }; paint(); });
   refreshStats(id);
   paint();
 }
@@ -193,7 +202,9 @@ function openEvent(id) {
 function closeEvent() {
   unsubAnswers?.();
   unsubAnswers = null;
-  Object.assign(st, { open: null, answers: null, stats: null, draft: {}, added: [] });
+  unsubLog?.();
+  unsubLog = null;
+  Object.assign(st, { open: null, answers: null, log: null, stats: null, draft: {}, added: [] });
   for (const k of Object.keys(st.msg)) if (k !== 'top' && k !== 'members') delete st.msg[k];
 }
 
@@ -222,6 +233,19 @@ function answerTable(e) {
     ${ids.length ? `<ul class="plain atable">${rows}</ul>` : '<p class="muted small">この部門のメンバーはいません</p>'}`;
 }
 
+// Who changed which answer when (newest first). Only lines written since the log existed.
+function logList() {
+  if (!st.log || !st.members) return `<h4>変更履歴</h4>${st.msg.log ? msgLine('log') : '<p class="muted small">読みこみ中…</p>'}`;
+  const rows = st.log.map(x => {
+    const v = logView(x, nameOf);
+    return `<li class="lrow${v.dropped ? ' dropped' : ''}"><span class="lwhen">${esc(v.when)}</span>
+      <span class="lname">${esc(v.name)}</span> <span class="lchange">${esc(v.change)}</span>${v.byAdmin ? ' <small class="muted">（管理者）</small>' : ''}</li>`;
+  }).join('');
+  return `<h4>変更履歴 <small class="muted">${st.log.length}件</small></h4>
+    ${msgLine('log')}
+    ${st.log.length ? `<ul class="plain loglist">${rows}</ul>` : '<p class="muted small">まだ変更はありません</p>'}`;
+}
+
 async function changeAnswer(e, memberId, status, adminId) {
   const key = 'ans:' + memberId;
   delete st.msg[key];
@@ -229,7 +253,7 @@ async function changeAnswer(e, memberId, status, adminId) {
   paint();
   try {
     if (status) await setAnswer(e.id, memberId, status, adminId);
-    else await clearAnswer(e.id, memberId);
+    else await clearAnswer(e.id, memberId, adminId);
   } catch (err) {
     console.warn(err);
     st.msg[key] = { text: failText(err) };
@@ -318,7 +342,7 @@ function eventCard(e, today) {
       <button type="button" class="btn-sm" data-act="del" data-ev="${esc(e.id)}">削除</button>
     </div>
     ${del}
-    ${isOpen ? `<div class="ev-detail">${answerTable(e)}${statsTable(e)}</div>` : ''}
+    ${isOpen ? `<div class="ev-detail">${answerTable(e)}${logList()}${statsTable(e)}</div>` : ''}
   </article>`;
 }
 
