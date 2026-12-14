@@ -328,15 +328,64 @@ export function watchAnswers(eventIds, cb, onError = e => console.error(e)) {
 
 // The player's own answer. Rules: own division only, before event.answerUntil.
 // The admin may write any member's answer at any time; then `by` = the admin's memberId.
+// status null = back to 未回答 (admin only: removes the answer doc).
+// A change also adds a line to events/{id}/answerLog (from -> to, null = no answer), in the
+// same transaction, so the line always matches the answer it changed (the rules check that).
+// Saves of the same answer run one after another, so the last pick always wins.
+// Offline (or when the transaction cannot reach the server) a pick falls back to a plain
+// write that the local cache queues, like before the log existed; that change gets no line.
+const answerQueue = new Map();
 export function setAnswer(eventId, memberId, status, by = memberId) {
-  return setDoc(doc(db, 'events', eventId, 'answers', memberId), {
-    memberId, status, updatedAt: serverTimestamp(), updatedBy: by,
+  const key = eventId + '/' + memberId;
+  const run = (answerQueue.get(key) ?? Promise.resolve()).catch(() => {})
+    .then(() => saveAnswerNow(eventId, memberId, status, by));
+  answerQueue.set(key, run);
+  run.finally(() => { if (answerQueue.get(key) === run) answerQueue.delete(key); }).catch(() => {});
+  return run;
+}
+
+async function saveAnswerNow(eventId, memberId, status, by) {
+  const ref = doc(db, 'events', eventId, 'answers', memberId);
+  const plain = () => status
+    ? setDoc(ref, { memberId, status, updatedAt: serverTimestamp(), updatedBy: by })
+    : deleteDoc(ref);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return plain();
+  try {
+    await logged(ref, eventId, memberId, status, by);
+  } catch (e) {
+    if (e?.code === 'unavailable') return plain();
+    throw e;
+  }
+}
+
+function logged(ref, eventId, memberId, status, by) {
+  return runTransaction(db, async tx => {
+    const cur = await tx.get(ref);
+    const from = cur.exists() ? cur.data().status ?? null : null;
+    const to = status || null;
+    if (from === to) return;
+    if (to) tx.set(ref, { memberId, status: to, updatedAt: serverTimestamp(), updatedBy: by });
+    else tx.delete(ref);
+    tx.set(doc(collection(db, 'events', eventId, 'answerLog')), { memberId, from, to, at: serverTimestamp(), by });
   });
 }
 
-// Admin: back to 未回答 (removes the answer doc).
-export function clearAnswer(eventId, memberId) {
-  return deleteDoc(doc(db, 'events', eventId, 'answers', memberId));
+// Admin: back to 未回答.
+export function clearAnswer(eventId, memberId, by) {
+  return setAnswer(eventId, memberId, null, by);
+}
+
+// Admin: realtime answer changes of one event, newest first.
+// cb([{id, memberId, from, to, at: Date|null, by}])
+export function watchAnswerLog(eventId, cb, onError = e => console.error(e)) {
+  return onSnapshot(collection(db, 'events', eventId, 'answerLog'), snap => {
+    const list = snap.docs.map(d => {
+      const x = d.data({ serverTimestamps: 'estimate' });
+      return { id: d.id, memberId: x.memberId, from: x.from ?? null, to: x.to ?? null, by: x.by, at: x.at?.toDate?.() ?? null };
+    });
+    list.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+    cb(list);
+  }, onError);
 }
 
 // All of my answers (collection-group query on my memberId) → {eventId: status}.
@@ -426,14 +475,15 @@ export async function saveEvent(event) {
   return event.id;
 }
 
-// Delete an event with its answers and every stats/*/games/{id}. The event doc goes last,
+// Delete an event with its answers, answer log and every stats/*/games/{id}. The event doc goes last,
 // so a failure part way leaves the event in place and the delete can be tried again.
 export async function deleteEvent(id) {
-  const [games, answers] = await Promise.all([
+  const [games, answers, log] = await Promise.all([
     getDocs(query(collectionGroup(db, 'games'), where('eventId', '==', id))),
     getDocs(collection(db, 'events', id, 'answers')),
+    getDocs(collection(db, 'events', id, 'answerLog')),
   ]);
-  await commitChunked([...games.docs, ...answers.docs].map(d => ({ type: 'delete', ref: d.ref })));
+  await commitChunked([...games.docs, ...answers.docs, ...log.docs].map(d => ({ type: 'delete', ref: d.ref })));
   await deleteDoc(doc(db, 'events', id));
 }
 
@@ -593,7 +643,7 @@ export async function updateMember(memberId, { divisions, numbers = {} }) {
   });
 }
 
-// Delete a member completely: stats, charges, answers, photoFixes, resets, nickname, and the
+// Delete a member completely: stats, charges, answers (and their answerLog lines), photoFixes, resets, nickname, and the
 // member doc LAST (a failure part way leaves the member, so the delete can be tried again).
 // uids/{uid} is kept: that old login can never come back (its nickname doc is gone, and the
 // rules refuse a uids doc that already exists). The admin cannot delete his/her own member.
@@ -606,18 +656,28 @@ export async function deleteMember(memberId) {
   const m = snap.data();
   if (m.uid && m.uid === auth.currentUser?.uid) throw new UserError(MSG.notSelf);
   const nickRef = doc(db, 'nicknames', nicknameKey(m.nickname ?? ''));
-  const [games, legacy, charges, answers, nick] = await Promise.all([
+  const [games, legacy, charges, answers, log, nick] = await Promise.all([
     getDocs(collection(db, 'stats', memberId, 'games')),
     getDocs(collection(db, 'stats', memberId, 'legacy')),
     getDocs(query(collectionGroup(db, 'charges'), where('memberId', '==', memberId))),
     getDocs(query(collectionGroup(db, 'answers'), where('memberId', '==', memberId))),
+    memberLogLines(memberId),
     getDoc(nickRef),
   ]);
-  const refs = [...games.docs, ...legacy.docs, ...charges.docs, ...answers.docs].map(d => d.ref);
+  const refs = [...games.docs, ...legacy.docs, ...charges.docs, ...answers.docs, ...log.docs].map(d => d.ref);
   refs.push(doc(db, 'stats', memberId), doc(db, 'photoFixes', memberId), doc(db, 'resets', memberId));
   if (nick.exists() && nick.data().memberId === memberId) refs.push(nickRef);
   await commitChunked(refs.map(r => ({ type: 'delete', ref: r })));
   await deleteDoc(ref);
+}
+
+// This member's answerLog lines in every event (one plain query per event, so no
+// collection-group index is needed). Returns [{ref}].
+async function memberLogLines(memberId) {
+  const events = await getDocs(collection(db, 'events'));
+  const parts = await Promise.all(events.docs.map(e =>
+    getDocs(query(collection(db, 'events', e.id, 'answerLog'), where('memberId', '==', memberId)))));
+  return { docs: parts.flatMap(p => p.docs) };
 }
 
 // New 8-digit reset code, valid 24h. set() overwrites the whole doc, so an old claim
