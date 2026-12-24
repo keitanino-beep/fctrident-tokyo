@@ -379,9 +379,8 @@ async function loadImport() {
       if (!m.date || yearOf(m.date) !== IMPORT_YEAR) continue;
       for (const s of parseScorers(m.scorers)) totals.set(s.name, (totals.get(s.name) || 0) + s.goals);
     }
-    const roster = (data.roster || []).map(p => ({ num: p.num, name: p.name }));
     const rows = [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'))
-      .map(([name, goals]) => ({ name, goals, memberId: matchScorer(name, st.members, roster) || '' }));
+      .map(([name, goals]) => ({ name, goals, memberId: matchScorer(name, st.members) || '' }));
     st.imp = { state: 'ready', rows, saved };
   } catch (e) {
     console.warn(e);

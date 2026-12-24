@@ -30,13 +30,11 @@ export function parseScorers(s) {
   return res;
 }
 
-export function matchScorer(name, members, roster = []) {
+// By the member's real name, else the nickname. Never by number: numbers change every season.
+export function matchScorer(name, members) {
   const key = strip(name);
-  const r = roster.find((p) => strip(p.name) === key);
-  if (r) {
-    const hits = members.filter((x) => x.numbers && x.numbers.sosaichi === r.num);
-    if (hits.length === 1) return hits[0].id;
-  }
+  const linked = members.filter((x) => strip(x.name) === key);
+  if (linked.length) return linked.length === 1 ? linked[0].id : null;
   const hits = members.filter((x) => strip(x.nickname) === key);
   return hits.length === 1 ? hits[0].id : null;
 }

@@ -9,7 +9,7 @@ import { gameDivision } from './logic/stats.js';
 
 const {
   doc, getDoc, getDocs, setDoc, deleteDoc, collection, collectionGroup, query, where, onSnapshot, writeBatch,
-  serverTimestamp, Timestamp, runTransaction, arrayUnion, arrayRemove, deleteField,
+  serverTimestamp, Timestamp, runTransaction, updateDoc, arrayUnion, arrayRemove, deleteField,
 } = fbStore;
 const { onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, deleteUser } = fbAuth;
 
@@ -419,10 +419,14 @@ export async function getMyPhotoFixes(memberId) {
 }
 
 // Public photo index next to index.html. Paths in it are relative to the site root.
+// rosters: who wore which number in past seasons (rosters.json), used by photosFor.
 export async function loadPhotoIndex() {
-  const r = await fetch('photo-numbers.json', { cache: 'no-cache' });
-  if (!r.ok) throw new Error(`photo-numbers.json ${r.status}`);
-  return r.json();
+  const [index, rosters] = await Promise.all(['photo-numbers.json', 'rosters.json'].map(async f => {
+    const r = await fetch(f, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`${f} ${r.status}`);
+    return r.json();
+  }));
+  return { ...index, rosters };
 }
 
 // ---------------- admin: events / stats ----------------
@@ -641,6 +645,11 @@ export async function updateMember(memberId, { divisions, numbers = {} }) {
     const since = Object.fromEntries(divs.map(d => [d, oldSince[d] || today]));
     tx.update(ref, { divisions: divs, divisionsSince: since, numbers: nums });
   });
+}
+
+// Real name of a member (as in rosters.json), '' = not chosen. Ties past photos and goals to the member.
+export async function setMemberName(memberId, name) {
+  await updateDoc(doc(db, 'members', memberId), { name: name || deleteField() });
 }
 
 // Delete a member completely: stats, charges, answers (and their answerLog lines), photoFixes, resets, nickname, and the

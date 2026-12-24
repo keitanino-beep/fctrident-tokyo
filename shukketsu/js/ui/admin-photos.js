@@ -1,12 +1,12 @@
 // 写真 (admin): pick a member -> the photos shown on his/her My Page, with ［外す］.
 // Below: pick a gallery date -> photos of that day with ［この人を足す］. Saved in photoFixes.
-import { listMembers, loadPhotoIndex, getMyPhotoFixes, setPhotoFix, UserError, MSG } from '../data.js';
+import { listMembers, loadPhotoIndex, getMyPhotoFixes, setPhotoFix, setMemberName, UserError, MSG } from '../data.js';
 import { formatDay } from '../logic/dates.js';
-import { photosFor } from '../logic/photos.js';
+import { photosFor, rosterNames } from '../logic/photos.js';
 import { esc, divBadge } from './html.js';
 
 const FRESH = { gen: 0, started: false, members: null, index: null, error: false,
-  memberId: '', fixes: null, fixesError: false, date: '', busy: {}, msg: '' };
+  memberId: '', fixes: null, fixesError: false, date: '', busy: {}, msg: '', naming: false };
 const st = { ...FRESH, busy: {} };
 let view = null;
 
@@ -81,6 +81,19 @@ function memberPart(member) {
       : '<p class="muted">この日の写真は、もう全部出ています</p>') : ''}`;
 }
 
+// Real name -> past seasons' photos (their numbers belong to that season, not to today's)
+function namePart(member) {
+  const taken = new Map(st.members.filter(m => m.name && m.id !== member.id).map(m => [m.name, m.nickname]));
+  const names = rosterNames(st.index.rosters);
+  if (member.name && !names.includes(member.name)) names.push(member.name);
+  return `<label class="small">2026年のメンバー表の名前
+      <select name="realname"${st.naming ? ' disabled' : ''}>
+        <option value="">まだえらんでいません</option>
+        ${names.map(n => `<option value="${esc(n)}"${n === member.name ? ' selected' : ''}${taken.has(n) ? ' disabled' : ''}>${esc(n)}${taken.has(n) ? `（${esc(taken.get(n))}さん）` : ''}</option>`).join('')}
+      </select></label>
+    <p class="muted small">2026年の写真は、この名前の人が2026年につけていた背番号で出します。今の背番号を変えても、写真は変わりません。</p>`;
+}
+
 export function render() {
   start();
   const head = '<section class="card admin-photos"><h2>写真</h2>';
@@ -91,9 +104,14 @@ export function render() {
       <option value="">選手をえらぶ…</option>
       ${st.members.map(m => `<option value="${esc(m.id)}"${m.id === st.memberId ? ' selected' : ''}>${esc(m.nickname)}</option>`).join('')}</select>`;
   const nums = member ? (member.divisions || []).map(d => `${divBadge(d)} ${member.numbers?.[d] != null ? `${esc(member.numbers[d])}番` : '番号なし'}`).join('　') : '';
-  return `${head}<p class="muted small">背番号で自動で出した写真を、ここで直せます。</p>
+  return `${head}<p class="muted small">自動で出した写真を、ここで直せます。2026年の写真は名前で、2027年からの写真は背番号で出します。</p>
     <div class="add-row">${select}</div>
-    ${member ? `<p class="small">${nums}</p>${memberPart(member)}` : ''}</section>`;
+    ${member ? `<p class="small">${nums}</p>${namePart(member)}${memberPart(member)}` : unnamedPart()}</section>`;
+}
+
+function unnamedPart() {
+  const list = st.members.filter(m => !m.name && (m.divisions || []).includes('sosaichi'));
+  return list.length ? `<p class="small">2026年の名前をまだえらんでいない人（ソサイチ）：${list.map(m => esc(m.nickname)).join('、')}</p>` : '';
 }
 
 function paint() {
@@ -121,6 +139,23 @@ async function fix(path, action) {
   }
 }
 
+async function saveName(name) {
+  const gen = st.gen, id = st.memberId;
+  st.naming = true; st.msg = ''; paint();
+  try {
+    await setMemberName(id, name);
+    if (gen !== st.gen) return;
+    const m = st.members.find(x => x.id === id);
+    if (m) m.name = name;
+  } catch (e) {
+    if (gen !== st.gen) return;
+    console.warn(e);
+    st.msg = e instanceof UserError ? e.message : MSG.failed;
+  }
+  st.naming = false;
+  paint();
+}
+
 function wire() {
   const { root } = view;
   root.querySelector('[name="member"]')?.addEventListener('change', e => {
@@ -128,6 +163,7 @@ function wire() {
     if (st.memberId) loadFixes();
     paint();
   });
+  root.querySelector('[name="realname"]')?.addEventListener('change', e => saveName(e.target.value));
   root.querySelector('[name="date"]')?.addEventListener('change', e => { st.date = e.target.value; paint(); });
   for (const b of root.querySelectorAll('[data-fix]')) b.addEventListener('click', () => fix(b.dataset.path, b.dataset.fix));
 }
