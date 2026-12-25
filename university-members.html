@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=3d4b6f6b">
+<link rel="stylesheet" href="style.css?v=4c928d64">
 </head>
 <body>
 <header class="site-head">
@@ -123,6 +123,7 @@
         <dt>好きなサッカー選手</dt><dd>ブッフォン</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -145,6 +146,7 @@
         <dt>好きなサッカー選手</dt><dd>前田大然</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -167,6 +169,7 @@
         <dt>好きなサッカー選手</dt><dd>長友佑都選手、前田大然選手</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -189,6 +192,7 @@
         <dt>好きなサッカー選手</dt><dd>ネイマール</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -210,6 +214,7 @@
         <dt>好きなサッカー選手</dt><dd>冨安健洋選手</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -232,6 +237,7 @@
         <dt>好きなサッカー選手</dt><dd>クバラァツェリア</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -252,6 +258,7 @@
         <dt>今シーズンの目標（プライベート）</dt><dd>彼女をつくりたい…</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -274,6 +281,7 @@
         <dt>好きなサッカー選手</dt><dd>オバメヤン</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -295,6 +303,7 @@
         <dt>好きなサッカー選手</dt><dd>山田楓喜、橋岡大樹、伊東純也</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -317,6 +326,7 @@
         <dt>好きなサッカー選手</dt><dd>谷野さん</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -339,6 +349,7 @@
         <dt>好きなサッカー選手</dt><dd>チアゴ・アルカンタラ</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
@@ -361,13 +372,14 @@
         <dt>好きなサッカー選手</dt><dd>ピオエスポージト</dd>
       </dl>
       <p class="profile-goals">公式戦 <b>0</b> ゴール<small>（2026年12月19日時点）</small></p>
+      
     </div>
   </div>
 </dialog>
 <script>
   (function () {
     var opener = null;
-    Array.prototype.forEach.call(document.querySelectorAll('.member-open'), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('button.member-open'), function (b) {
       b.addEventListener('click', function () {
         var d = document.getElementById(b.getAttribute('data-profile'));
         opener = b; d.showModal(); document.body.style.overflow = 'hidden';

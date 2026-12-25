@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=3d4b6f6b">
+<link rel="stylesheet" href="style.css?v=4c928d64">
 </head>
 <body>
 <header class="site-head">
@@ -108,6 +108,7 @@
   <button type="button" class="lb-prev" aria-label="前の写真">‹</button>
   <img alt="" id="lb-img">
   <button type="button" class="lb-next" aria-label="次の写真">›</button>
+  <p class="lb-names" id="lb-names"></p>
   <p class="lb-count" id="lb-count"></p>
 </div>
 <script>
@@ -116,12 +117,18 @@
     var box = document.getElementById('lightbox');
     var img = document.getElementById('lb-img');
     var count = document.getElementById('lb-count');
+    var names = document.getElementById('lb-names');
     var cur = 0, opener = null;
     function show(i) {
       cur = (i + items.length) % items.length;
       img.src = items[cur].getAttribute('data-full');
       img.alt = items[cur].querySelector('img').alt;
       count.textContent = (cur + 1) + ' / ' + items.length;
+      names.textContent = '';
+      (items[cur].getAttribute('data-players') || '').split(';').forEach(function (s) {
+        var v = s.split('|'); if (v.length < 2) return;
+        var a = document.createElement('a'); a.href = v[0] + '.html'; a.textContent = v[1]; names.appendChild(a);
+      });
     }
     function open(i) { opener = items[i]; show(i); box.hidden = false; document.body.style.overflow = 'hidden'; box.querySelector('.lb-close').focus(); }
     function close() { box.hidden = true; document.body.style.overflow = ''; if (opener) opener.focus(); }
