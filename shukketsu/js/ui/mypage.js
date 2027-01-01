@@ -5,6 +5,7 @@ import { DIVISIONS, DIVISION_LABEL, STATUSES, STATUS_LABEL, TYPE_LABEL } from '.
 import { todayJST, formatDay, monthLabel } from '../logic/dates.js';
 import { attendanceFor } from '../logic/attendance.js';
 import { myFees } from '../logic/fees.js';
+import { feeLabel } from '../logic/fee-items.js';
 import { statTotals } from '../logic/stats.js';
 import { photosFor } from '../logic/photos.js';
 import { esc, divBadge, eventBadges } from './html.js';
@@ -105,12 +106,13 @@ function feesSection() {
     body = rows.length
       ? `<ul class="plain fees">${rows.map(r => `<li class="${r.unpaid ? 'unpaid' : ''}">
           <span class="month">${esc(monthLabel(r.month))}</span>
-          ${r.items.map(i => `<span class="fee ${i.paid ? 'paid' : 'unpaid'}">${esc(DIVISION_LABEL[i.division])} ${yen(i.amount)} ${
+          ${r.items.map(i => `<span class="fee ${i.paid ? 'paid' : 'unpaid'}">${esc(feeLabel(i.division))} ${yen(i.amount)} ${
             i.paid ? '<span class="ok">✓ 支払いずみ</span>' : '<b class="ng">未払い</b>'}</span>`).join('')}
+          ${r.due ? `<span class="fee-due">まだの合計 <b>${yen(r.due)}</b></span>` : ''}
         </li>`).join('')}</ul>`
       : '<p class="muted">まだありません</p>';
   }
-  return `<section class="card"><h2>会費</h2>${body}</section>`;
+  return `<section class="card"><h2>会費・頭金</h2>${body}</section>`;
 }
 
 function statsSection(today) {

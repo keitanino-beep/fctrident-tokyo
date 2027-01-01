@@ -5,6 +5,7 @@ import { validateNickname, nicknameKey, hiddenEmail, validatePassword, newResetC
 import { DIVISIONS, eventDivisions } from './logic/labels.js';
 import { todayJST, answerDeadline, yearOf } from './logic/dates.js';
 import { buildCharges } from './logic/fees.js';
+import { FEE_KEYS } from './logic/fee-items.js';
 import { gameDivision } from './logic/stats.js';
 
 const {
@@ -551,18 +552,19 @@ export async function loadImportData(year) {
 }
 
 // ---------------- admin: fees ----------------
-// fees/{month} {month, amounts: {division: yen}, createdAt}
-// fees/{month}/charges/{memberId} {memberId, month, items: {division: {amount, paid, paidAt}}}
+// An item key is a division (月会費) or 'dep_' + division (頭金): see logic/fee-items.js.
+// fees/{month} {month, amounts: {key: yen}, createdAt}
+// fees/{month}/charges/{memberId} {memberId, month, items: {key: {amount, paid, paidAt}}}
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MAX_FEE = 100000;
 const validAmount = n => Number.isInteger(n) && n >= 0 && n <= MAX_FEE;
 
 // Make the month and give every member the fee of each of his/her divisions.
-// amounts: {division: yen}; a division left out has no fee. Fails if the month exists.
+// amounts: {key: yen}; a key left out has no fee. Fails if the month exists.
 export async function createFeeMonth(month, amounts) {
   if (!MONTH_RE.test(String(month))) throw new UserError(MSG.badMonth);
   const clean = {};
-  for (const d of DIVISIONS) {
+  for (const d of FEE_KEYS) {
     const v = amounts?.[d];
     if (v === undefined || v === null) continue;
     if (!validAmount(v)) throw new UserError(MSG.badAmount);
@@ -608,7 +610,7 @@ export async function togglePaid(month, memberId, division) {
 // Set (amount) or remove (null) one division's fee of a member. A new item starts unpaid;
 // changing the amount keeps paid. No items left -> the charge doc is deleted; no doc yet -> created.
 export async function setChargeItem(month, memberId, division, amount) {
-  if (!DIVISIONS.includes(division)) throw new Error(`bad division ${division}`);
+  if (!FEE_KEYS.includes(division)) throw new Error(`bad division ${division}`);
   if (amount !== null && !validAmount(amount)) throw new UserError(MSG.badAmount);
   const ref = doc(db, 'fees', month, 'charges', memberId);
   await runTransaction(db, async tx => {

@@ -1,6 +1,7 @@
 // 会費 (admin): make a month, see who paid, toggle paid, edit amounts, copy the unpaid list.
 import { listFeeMonths, listMembers, watchCharges, createFeeMonth, togglePaid, setChargeItem, UserError, MSG } from '../data.js';
-import { DIVISIONS, DIVISION_LABEL } from '../logic/labels.js';
+import { DIVISIONS } from '../logic/labels.js';
+import { FEE_KEYS, DEPOSIT_KEYS, feeDivision, feeKind, feeLabel } from '../logic/fee-items.js';
 import { todayJST, monthLabel } from '../logic/dates.js';
 import { unpaidText } from '../logic/fees.js';
 import { esc, divBadge, showToast, copyText } from './html.js';
@@ -65,13 +66,14 @@ const nameOf = id => st.members.find(m => m.id === id)?.nickname;
 
 function unpaidCount() {
   let n = 0;
-  for (const c of Object.values(st.charges)) for (const d of DIVISIONS) { const it = c.items?.[d]; if (it && it.amount > 0 && !it.paid) n++; }
+  for (const c of Object.values(st.charges)) for (const d of FEE_KEYS) { const it = c.items?.[d]; if (it && it.amount > 0 && !it.paid) n++; }
   return n;
 }
 
 function amountInputs(prefix, values) {
-  return DIVISIONS.map(d => `<label>${divBadge(d)}
-      <input name="${prefix}${d}" inputmode="numeric" autocomplete="off" placeholder="なし" aria-label="${esc(DIVISION_LABEL[d])}の金額" value="${esc(values[d] ?? '')}"></label>`).join('');
+  const group = (title, keys) => `<h4>${title}</h4>${keys.map(d => `<label>${divBadge(feeDivision(d))}
+      <input name="${prefix}${d}" inputmode="numeric" autocomplete="off" placeholder="なし" aria-label="${esc(feeLabel(d))}の金額" value="${esc(values[d] ?? '')}"></label>`).join('')}`;
+  return group('月会費', DIVISIONS) + group('頭金（ある月だけ）', DEPOSIT_KEYS);
 }
 
 function createForm() {
@@ -79,7 +81,7 @@ function createForm() {
   return `<form class="ev-form fee-create" data-form="create" novalidate>
     <h3>月を作る</h3>
     <label>月 <input type="month" name="month" value="${esc(todayJST().slice(0, 7))}" required></label>
-    <p class="muted small">部門ごとの金額（円）。空らんの部門は会費なしです。</p>
+    <p class="muted small">部門ごとの金額（円）。空らんのところは、なしになります。</p>
     <div class="fee-amounts">${amountInputs('a-', {})}</div>
     <p class="error" role="alert">${esc(st.createError)}</p>
     <div class="btn-row"><button class="btn" type="submit"${st.busy ? ' disabled' : ''}>作る</button>
@@ -89,10 +91,10 @@ function createForm() {
 
 function editor(memberId) {
   const c = st.charges[memberId];
-  const values = Object.fromEntries(DIVISIONS.filter(d => c?.items?.[d]).map(d => [d, c.items[d].amount]));
+  const values = Object.fromEntries(FEE_KEYS.filter(d => c?.items?.[d]).map(d => [d, c.items[d].amount]));
   return `<form class="ev-form fee-edit" data-form="edit" data-member="${esc(memberId)}" novalidate>
     <h3>${esc(nameOf(memberId) ?? '（削除された人）')} の金額</h3>
-    <p class="muted small">空らんにすると、その部門の会費を外します。</p>
+    <p class="muted small">空らんにすると、その分を外します。</p>
     <div class="fee-amounts">${amountInputs('e-', values)}</div>
     <p class="error" role="alert">${esc(st.editError)}</p>
     <div class="btn-row"><button class="btn" type="submit"${st.busy ? ' disabled' : ''}>保存</button>
@@ -103,10 +105,10 @@ function editor(memberId) {
 function memberRow(id) {
   const c = st.charges[id];
   const name = nameOf(id);
-  const items = DIVISIONS.filter(d => c.items?.[d]).map(d => {
+  const items = FEE_KEYS.filter(d => c.items?.[d]).map(d => {
     const it = c.items[d];
     return `<button type="button" class="fee-item ${it.paid ? 'paid' : 'unpaid'}" data-toggle="${esc(id)}" data-div="${d}" aria-pressed="${!!it.paid}">
-      ${divBadge(d)} ${esc(yen(it.amount))} <b>${it.paid ? '✓' : '・まだ'}</b></button>`;
+      ${divBadge(feeDivision(d))} ${feeKind(d)} ${esc(yen(it.amount))} <b>${it.paid ? '✓' : '・まだ'}</b></button>`;
   }).join('');
   return `<li class="fee-row">
     <div class="fee-name">${name === undefined ? '<span class="muted">（削除された人）</span>' : esc(name)}</div>
@@ -120,7 +122,7 @@ function monthBody() {
   if (st.chargesError) return '<p class="error" role="alert">読みこめませんでした。電波のよいところで、もう一度ひらいてください。</p>';
   if (!st.charges || !st.members) return '<p class="muted small">読みこみ中…</p>';
   const cur = st.months.find(m => m.month === st.month);
-  const amounts = DIVISIONS.filter(d => typeof cur?.amounts?.[d] === 'number').map(d => `${DIVISION_LABEL[d]} ${yen(cur.amounts[d])}`).join(' ／ ');
+  const amounts = FEE_KEYS.filter(d => typeof cur?.amounts?.[d] === 'number').map(d => `${feeLabel(d)} ${yen(cur.amounts[d])}`).join(' ／ ');
   const ids = Object.keys(st.charges).sort((a, b) => (nameOf(a) ?? '￿').localeCompare(nameOf(b) ?? '￿', 'ja'));
   const text = unpaidText(st.month, st.charges, st.members);
   const n = unpaidCount();
@@ -143,7 +145,7 @@ function monthBody() {
 
 export function render() {
   start();
-  const head = '<section class="card admin-fees"><h2>会費</h2>';
+  const head = '<section class="card admin-fees"><h2>会費・頭金</h2>';
   if (st.error) return `${head}<p class="error" role="alert">読みこめませんでした。電波のよいところで、もう一度ひらいてください。</p></section>`;
   if (!st.months) return `${head}<p class="muted small">読みこみ中…</p></section>`;
   const select = st.months.length
@@ -179,7 +181,7 @@ function parseAmount(raw) {
 async function submitCreate(form) {
   const month = form.elements.month.value.trim();
   const amounts = {};
-  for (const d of DIVISIONS) {
+  for (const d of FEE_KEYS) {
     const v = parseAmount(form.elements[`a-${d}`].value);
     if (v === undefined) { st.createError = MSG.badAmount; return paint(); }
     if (v !== null) amounts[d] = v;
@@ -207,7 +209,7 @@ async function submitEdit(form) {
   const month = st.month;
   const before = st.charges[memberId]?.items || {};
   const changes = [];
-  for (const d of DIVISIONS) {
+  for (const d of FEE_KEYS) {
     const v = parseAmount(form.elements[`e-${d}`].value);
     if (v === undefined) { st.editError = MSG.badAmount; return paint(); }
     const old = before[d] ? before[d].amount : null;
