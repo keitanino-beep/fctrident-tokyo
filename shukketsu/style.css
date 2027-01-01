@@ -191,6 +191,7 @@ details.past .event { opacity: .85; }
 .fees .month { font-weight: 700; min-width: 6.5em; }
 .fees li.unpaid { background: rgba(215, 38, 47, .12); border-left: 4px solid var(--red); padding: 6px 8px; border-radius: 6px; }
 .fee.unpaid { color: #ff8a8f; }
+.fee-due { flex-basis: 100%; }
 .ng { color: #fff; background: var(--red); border-radius: 4px; padding: 0 6px; }
 .ok { color: var(--green-text); font-size: 13px; }
 .photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; }
@@ -274,6 +275,7 @@ details.past .event { opacity: .85; }
 .fee-top select { flex: 1; min-width: 0; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink); font-size: 16px; color: var(--paper); }
 .fee-top .btn-sm { flex: none; }
 .fee-amounts { display: grid; gap: 8px; margin: 8px 0; }
+.fee-amounts h4 { margin: 6px 0 0; }
 .fee-amounts label { display: flex; gap: 10px; align-items: center; }
 .fee-amounts input, .fee-create input[type="month"] { flex: 1; min-width: 0; padding: 10px; border-radius: 8px; font-size: 16px; border: 1px solid var(--line); background: var(--ink-2); color: var(--paper); }
 .fee-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
